@@ -1,0 +1,83 @@
+name: Release Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run unit tests
+        run: >-
+          python -m unittest discover
+          -s skills/wps-pptx-narration/tests -v
+
+      - name: Install PyInstaller
+        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.2
+
+      - name: Build single-file GUI executable
+        shell: pwsh
+        run: |
+          python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --windowed `
+            --noupx `
+            --name "ppt-master-narration-wps-compilation" `
+            --version-file "packaging/windows_version_info.txt" `
+            --add-data "skills/wps-pptx-narration/THIRD_PARTY_NOTICES.md:." `
+            "skills/wps-pptx-narration/scripts/wps_narration_gui.py"
+
+      - name: Smoke-test executable
+        shell: pwsh
+        run: |
+          $process = Start-Process `
+            -FilePath "dist/ppt-master-narration-wps-compilation.exe" `
+            -ArgumentList "--self-test" `
+            -Wait `
+            -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Executable self-test failed with exit code $($process.ExitCode)"
+          }
+
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $exe = "dist/ppt-master-narration-wps-compilation.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  ppt-master-narration-wps-compilation.exe" |
+            Set-Content "dist/ppt-master-narration-wps-compilation.exe.sha256"
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe-${{ github.ref_name }}
+          path: |
+            dist/ppt-master-narration-wps-compilation.exe
+            dist/ppt-master-narration-wps-compilation.exe.sha256
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            "dist/ppt-master-narration-wps-compilation.exe" `
+            "dist/ppt-master-narration-wps-compilation.exe.sha256" `
+            "skills/wps-pptx-narration/THIRD_PARTY_NOTICES.md" `
+            --title "PPT Narration WPS Compatibility ${{ github.ref_name }}" `
+            --notes-file "packaging/release-notes-v0.1.0.md"

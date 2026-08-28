@@ -88,6 +88,103 @@ class ExampleDeckTests(unittest.TestCase):
                 CONVERTER.convert(output, Path(directory) / "second.pptx")
 
 
+class ExistingSequenceTests(unittest.TestCase):
+    EXISTING_SEQUENCE_SLIDE = f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:p="{PML_NS}">
+  <p:cSld><p:spTree/></p:cSld>
+  <p:timing>
+    <p:tnLst>
+      <p:par>
+        <p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">
+          <p:childTnLst>
+            <p:seq concurrent="1" nextAc="seek">
+              <p:cTn id="2" dur="indefinite" nodeType="mainSeq">
+                <p:childTnLst>
+                  <p:par>
+                    <p:cTn id="3" fill="hold">
+                      <p:stCondLst>
+                        <p:cond delay="indefinite"/>
+                        <p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond>
+                      </p:stCondLst>
+                      <p:childTnLst>
+                        <p:par>
+                          <p:cTn id="4" fill="hold">
+                            <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                            <p:childTnLst>
+                              <p:par>
+                                <p:cTn id="5" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" nodeType="afterEffect">
+                                  <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                                  <p:childTnLst>
+                                    <p:animEffect transition="in" filter="fade">
+                                      <p:cBhvr>
+                                        <p:cTn id="6" dur="300"/>
+                                        <p:tgtEl><p:spTgt spid="9"/></p:tgtEl>
+                                      </p:cBhvr>
+                                    </p:animEffect>
+                                  </p:childTnLst>
+                                </p:cTn>
+                              </p:par>
+                            </p:childTnLst>
+                          </p:cTn>
+                        </p:par>
+                      </p:childTnLst>
+                    </p:cTn>
+                  </p:par>
+                </p:childTnLst>
+              </p:cTn>
+            </p:seq>
+            <p:audio>
+              <p:cMediaNode>
+                <p:cTn id="7" fill="hold">
+                  <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                </p:cTn>
+                <p:tgtEl><p:spTgt spid="42"/></p:tgtEl>
+              </p:cMediaNode>
+            </p:audio>
+          </p:childTnLst>
+        </p:cTn>
+      </p:par>
+    </p:tnLst>
+  </p:timing>
+</p:sld>'''.encode("utf-8")
+
+    def test_existing_sequence_gets_dedicated_first_media_row(self) -> None:
+        patched, status, detail = CONVERTER._patch_slide(
+            self.EXISTING_SEQUENCE_SLIDE
+        )
+        self.assertEqual(status, "patched")
+        self.assertIn("patched-existing-sequence", detail)
+        assert patched is not None
+        root = ET.fromstring(patched)
+        main = next(
+            node
+            for node in root.iter(f"{P}cTn")
+            if node.get("nodeType") == "mainSeq"
+        )
+        anchor = main.find(f"{P}childTnLst/{P}par/{P}cTn")
+        assert anchor is not None
+        rows = anchor.find(f"{P}childTnLst")
+        assert rows is not None
+        row_ids = [
+            row.find(f"{P}cTn").get("id")  # type: ignore[union-attr]
+            for row in rows.findall(f"{P}par")
+        ]
+        self.assertEqual(row_ids, ["4", "7"])
+        media = next(
+            node
+            for node in root.iter(f"{P}cTn")
+            if node.get("presetClass") == "mediacall"
+        )
+        self.assertEqual(media.get("id"), "5")
+        target = media.find(f"{P}childTnLst/{P}cmd/{P}cBhvr/{P}tgtEl/{P}spTgt")
+        assert target is not None
+        self.assertEqual(target.get("spid"), "42")
+        self.assertEqual(
+            sorted(int(node.get("id")) for node in root.iter(f"{P}cTn")),
+            list(range(1, 11)),
+        )
+
+
 class AudioOnlyTests(unittest.TestCase):
     AUDIO_ONLY_SLIDE = f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:p="{PML_NS}">
