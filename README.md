@@ -1,6 +1,6 @@
 # WPS PPTX Narration Compatibility
 
-一个离线的 Codex Skill，用于修复带旁白音频的 PPTX 在 WPS 演示中不能随页面自动播放的问题。
+一个离线的 Codex Skill，用于修复ppt-master生成的带旁白音频的 PPTX 在 WPS 演示中不能随页面自动播放的问题。
 
 它只处理旁白自动播放，不处理字体替换、版式偏移、动画速度或其他 PowerPoint/WPS 兼容差异。输入文件不会被覆盖，默认在同一目录输出 `<文件名>-wps.pptx`。
 
