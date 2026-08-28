@@ -58,8 +58,13 @@ jobs:
         run: |
           $exe = "dist/ppt-master-narration-wps-compilation.exe"
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  ppt-master-narration-wps-compilation.exe" |
-            Set-Content "dist/ppt-master-narration-wps-compilation.exe.sha256"
+          $checksum = "$hash  ppt-master-narration-wps-compilation.exe`n"
+          $checksumPath = "dist/ppt-master-narration-wps-compilation.exe.sha256"
+          [System.IO.File]::WriteAllText(
+            $checksumPath,
+            $checksum,
+            [System.Text.UTF8Encoding]::new($false)
+          )
 
       - name: Upload Windows build artifact
         uses: actions/upload-artifact@v7
