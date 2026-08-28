@@ -1,0 +1,4 @@
+interface:
+  display_name: "WPS PPTX Narration"
+  short_description: "Make narrated PPTX files autoplay correctly in WPS"
+  default_prompt: "Use $wps-pptx-narration to create a WPS-compatible copy of this narrated PPTX."
