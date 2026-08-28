@@ -1,4 +1,4 @@
-name: Release Windows EXE
+name: Release Windows Portable ZIP
 
 on:
   workflow_dispatch:
@@ -27,13 +27,13 @@ jobs:
       - name: Install PyInstaller
         run: python -m pip install --disable-pip-version-check pyinstaller==6.22.2
 
-      - name: Build single-file GUI executable
+      - name: Build portable GUI application
         shell: pwsh
         run: |
           python -m PyInstaller `
             --noconfirm `
             --clean `
-            --onefile `
+            --onedir `
             --windowed `
             --noupx `
             --name "ppt-master-narration-wps-compilation" `
@@ -45,7 +45,7 @@ jobs:
         shell: pwsh
         run: |
           $process = Start-Process `
-            -FilePath "dist/ppt-master-narration-wps-compilation.exe" `
+            -FilePath "dist/ppt-master-narration-wps-compilation/ppt-master-narration-wps-compilation.exe" `
             -ArgumentList "--self-test" `
             -Wait `
             -PassThru
@@ -53,26 +53,30 @@ jobs:
             throw "Executable self-test failed with exit code $($process.ExitCode)"
           }
 
-      - name: Generate SHA-256 checksum
+      - name: Package portable ZIP and generate SHA-256 checksum
         shell: pwsh
         run: |
-          $exe = "dist/ppt-master-narration-wps-compilation.exe"
-          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          $checksum = "$hash  ppt-master-narration-wps-compilation.exe`n"
-          $checksumPath = "dist/ppt-master-narration-wps-compilation.exe.sha256"
+          $zip = "dist/ppt-master-narration-wps-compilation-windows-x64-portable.zip"
+          Compress-Archive `
+            -Path "dist/ppt-master-narration-wps-compilation" `
+            -DestinationPath $zip `
+            -CompressionLevel Optimal
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          $checksum = "$hash  ppt-master-narration-wps-compilation-windows-x64-portable.zip`n"
+          $checksumPath = "$zip.sha256"
           [System.IO.File]::WriteAllText(
             $checksumPath,
             $checksum,
             [System.Text.UTF8Encoding]::new($false)
           )
 
-      - name: Upload Windows build artifact
+      - name: Upload Windows portable artifact
         uses: actions/upload-artifact@v7
         with:
-          name: windows-exe-${{ github.ref_name }}
+          name: windows-portable-${{ github.ref_name }}
           path: |
-            dist/ppt-master-narration-wps-compilation.exe
-            dist/ppt-master-narration-wps-compilation.exe.sha256
+            dist/ppt-master-narration-wps-compilation-windows-x64-portable.zip
+            dist/ppt-master-narration-wps-compilation-windows-x64-portable.zip.sha256
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -81,8 +85,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ github.ref_name }}" `
-            "dist/ppt-master-narration-wps-compilation.exe" `
-            "dist/ppt-master-narration-wps-compilation.exe.sha256" `
+            "dist/ppt-master-narration-wps-compilation-windows-x64-portable.zip" `
+            "dist/ppt-master-narration-wps-compilation-windows-x64-portable.zip.sha256" `
             "skills/wps-pptx-narration/THIRD_PARTY_NOTICES.md" `
             --title "PPT Narration WPS Compatibility ${{ github.ref_name }}" `
-            --notes-file "packaging/release-notes-v0.1.0.md"
+            --notes-file "packaging/release-notes-v0.1.1.md"
